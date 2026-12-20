@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "man",
+	"version": "${version}",
+	"name": "The Man From The Fog",
+	"description": "A creature that stalks you at night. Look at it and it may vanish, or it may start chasing you. Fabric 1.21.11 rebuild of The Man From The Fog by M Productions.",
+	"authors": [
+		"M Productions (original mod, models, textures and sounds)",
+		"Azio (Fabric 1.21.11 rebuild)"
+	],
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["dev.azio.man.ManMod"],
+		"client": ["dev.azio.man.client.ManClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.17.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
