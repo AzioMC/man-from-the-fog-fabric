@@ -26,6 +26,11 @@ public class ManConfig {
 	/** a player closer than this (blocks) makes the stalking man vanish */
 	public double vanishDistance = 30;
 	public boolean spawnAtDay = true;
+	/** which dimensions he can appear in */
+	public boolean spawnInOverworld = true;
+	public boolean spawnInNether = true;
+	public boolean spawnInEnd = true;
+	public boolean spawnInOtherDimensions = true;
 	public boolean climbing = true;
 	public boolean darknessEffect = true;
 	public double darknessEffectDuration = 150;

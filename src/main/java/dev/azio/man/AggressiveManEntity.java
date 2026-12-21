@@ -3,6 +3,9 @@ package dev.azio.man;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -22,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** The chasing version of the Man: ignores line of sight, climbs, breaks weak blocks, and vanishes when the chase ends. */
 public class AggressiveManEntity extends Monster {
+	private static final EntityDataAccessor<Boolean> DATA_CLIMBING = SynchedEntityData.defineId(AggressiveManEntity.class, EntityDataSerializers.BOOLEAN);
 	private int loopTimer;
 	private int breakTimer;
 	private int chaseTicks;
@@ -36,6 +40,17 @@ public class AggressiveManEntity extends Monster {
 		double min = Math.min(c.minChaseDuration, c.maxChaseDuration);
 		double max = Math.max(c.minChaseDuration, c.maxChaseDuration);
 		this.chaseLimit = (int) (min + ThreadLocalRandom.current().nextDouble() * (max - min));
+	}
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		super.defineSynchedData(builder);
+		builder.define(DATA_CLIMBING, false);
+	}
+
+	/** True while he is climbing a wall (the client shows the climb animation). */
+	public boolean isClimbingAnimation() {
+		return this.entityData.get(DATA_CLIMBING);
 	}
 
 	public static AttributeSupplier.Builder createAttributes() {
@@ -93,6 +108,7 @@ public class AggressiveManEntity extends Monster {
 		LivingEntity target = this.getTarget();
 		if (target == null || !target.isAlive()) {
 			this.setAggressive(false);
+			this.entityData.set(DATA_CLIMBING, false);
 			if (++this.idleTicks > 100) {
 				ManDirector.vanish(serverLevel, this, true);
 			}
@@ -100,6 +116,7 @@ public class AggressiveManEntity extends Monster {
 		}
 		this.idleTicks = 0;
 		this.setAggressive(true);
+		this.entityData.set(DATA_CLIMBING, c.climbing && this.horizontalCollision && !this.onGround());
 
 		// he never loses you: a small push straight toward the target on top of normal pathfinding
 		Vec3 v = this.getDeltaMovement();

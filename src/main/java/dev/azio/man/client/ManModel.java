@@ -9,31 +9,52 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 
-/** The Man's body, converted from the original GeckoLib model. Texture layout was re-packed into vanilla box UVs. */
+/** The Man's body, converted from the original GeckoLib model, animated with the original keyframes. */
 public class ManModel extends EntityModel<ManRenderState> {
 	public static final ModelLayerLocation LAYER = new ModelLayerLocation(Identifier.fromNamespaceAndPath("man", "man"), "main");
+	private static final int HEAD = 5;
 
-	private final ModelPart leftLeg;
-	private final ModelPart rightLeg;
-	private final ModelPart leftLowerLeg;
-	private final ModelPart rightLowerLeg;
-	private final ModelPart leftArm;
-	private final ModelPart rightArm;
-	private final ModelPart head;
-	private final ModelPart neck;
+	private final ModelPart[] parts;
+	private final float[][] base;
+
+	public ModelPart[] getParts() {
+		return this.parts;
+	}
 
 	public ManModel(ModelPart root) {
 		super(root);
-		this.leftLeg = root.getChild("torso").getChild("left_leg");
-		this.rightLeg = root.getChild("torso").getChild("right_leg");
-		this.leftLowerLeg = root.getChild("torso").getChild("left_leg").getChild("bone7");
-		this.rightLowerLeg = root.getChild("torso").getChild("right_leg").getChild("bone8");
-		this.leftArm = root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm");
-		this.rightArm = root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2");
-		this.head = root.getChild("torso").getChild("body").getChild("bone").getChild("neck").getChild("bone14").getChild("h_head");
-		this.neck = root.getChild("torso").getChild("body").getChild("bone").getChild("neck");
+		this.parts = new ModelPart[]{
+			root.getChild("torso"),
+			root.getChild("torso").getChild("body"),
+			root.getChild("torso").getChild("body").getChild("bone"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("neck"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("neck").getChild("bone14"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("neck").getChild("bone14").getChild("h_head"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("neck").getChild("bone14").getChild("h_head").getChild("h_jaw"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm").getChild("bone2"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm").getChild("bone2").getChild("bone3"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm").getChild("bone2").getChild("bone5"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm").getChild("bone2").getChild("bone4"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm").getChild("bone2").getChild("bone6"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2").getChild("bone9"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2").getChild("bone9").getChild("bone13"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2").getChild("bone9").getChild("bone10"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2").getChild("bone9").getChild("bone11"),
+			root.getChild("torso").getChild("body").getChild("bone").getChild("left_arm2").getChild("bone9").getChild("bone12"),
+			root.getChild("torso").getChild("right_leg"),
+			root.getChild("torso").getChild("right_leg").getChild("bone8"),
+			root.getChild("torso").getChild("left_leg"),
+			root.getChild("torso").getChild("left_leg").getChild("bone7"),
+		};
+		this.base = new float[this.parts.length][3];
+		for (int i = 0; i < this.parts.length; i++) {
+			this.base[i][0] = this.parts[i].x;
+			this.base[i][1] = this.parts[i].y;
+			this.base[i][2] = this.parts[i].z;
+		}
 	}
 
 	public static LayerDefinition createBodyLayer() {
@@ -68,25 +89,21 @@ public class ManModel extends EntityModel<ManRenderState> {
 	@Override
 	public void setupAnim(ManRenderState state) {
 		super.setupAnim(state);
-		float pos = state.walkAnimationPos;
-		float amp = Math.min(1.0F, state.walkAnimationSpeed);
-		float swing = Mth.cos(pos * 0.6662F);
 
-		this.rightLeg.xRot = swing * 1.1F * amp;
-		this.leftLeg.xRot = -swing * 1.1F * amp;
-		this.rightLowerLeg.xRot = Math.max(0.0F, -swing) * 0.6F * amp;
-		this.leftLowerLeg.xRot = Math.max(0.0F, swing) * 0.6F * amp;
-
-		if (state.aggressive) {
-			// arms stretched out in front while chasing
-			this.rightArm.xRot = -1.45F + swing * 0.15F * amp;
-			this.leftArm.xRot = -1.45F - swing * 0.15F * amp;
+		ManAnimations.Anim anim;
+		if (state.climbing) {
+			anim = ManAnimations.CLIMB;
+		} else if (state.inWater) {
+			anim = ManAnimations.SWIM;
+		} else if (state.aggressive && state.moving) {
+			anim = ManAnimations.CRAWL_2;
 		} else {
-			this.rightArm.xRot = -swing * 0.5F * amp;
-			this.leftArm.xRot = swing * 0.5F * amp;
+			anim = ManAnimations.STARE;
 		}
+		ManAnimations.apply(anim, state.ageInTicks / 20.0F, this.parts, this.base);
 
-		this.head.yRot = state.yRot * ((float) Math.PI / 180.0F);
-		this.head.xRot = state.xRot * ((float) Math.PI / 180.0F);
+		// the head still follows where the Man is looking
+		this.parts[HEAD].yRot += state.yRot * ((float) Math.PI / 180.0F);
+		this.parts[HEAD].xRot += state.xRot * ((float) Math.PI / 180.0F);
 	}
 }

@@ -48,7 +48,7 @@ public final class ManDirector {
 				continue;
 			}
 			ServerLevel level = (ServerLevel) player.level();
-			if (level.dimension() != Level.OVERWORLD) {
+			if (!dimensionAllowed(level)) {
 				continue;
 			}
 			tickPlayer(level, player);
@@ -69,8 +69,10 @@ public final class ManDirector {
 		}
 		st.stalkers.removeIf(Entity::isRemoved);
 
-		// spawn timer only runs while the player is on the surface
-		if (player.getY() + 2 >= level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.getBlockX(), player.getBlockZ())) {
+		// in the Overworld the spawn timer only runs on the surface; in other dimensions it always runs
+		boolean outdoors = level.dimension() != Level.OVERWORLD
+				|| player.getY() + 2 >= level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.getBlockX(), player.getBlockZ());
+		if (outdoors) {
 			st.spawnTimer++;
 		}
 		if (st.spawnTimer >= st.resetAt) {
@@ -153,7 +155,7 @@ public final class ManDirector {
 		if (!c.enableSpawning) {
 			return;
 		}
-		if (!c.spawnAtDay && !isNight(level)) {
+		if (!c.spawnAtDay && level.dimension() == Level.OVERWORLD && !isNight(level)) {
 			return;
 		}
 		AABB box = AABB.ofSize(player.position(), 400, 400, 400);
@@ -166,6 +168,45 @@ public final class ManDirector {
 				spawnSound(level, player);
 			}
 		}
+	}
+
+	private static boolean dimensionAllowed(ServerLevel level) {
+		ManConfig c = ManConfig.get();
+		if (level.dimension() == Level.OVERWORLD) {
+			return c.spawnInOverworld;
+		}
+		if (level.dimension() == Level.NETHER) {
+			return c.spawnInNether;
+		}
+		if (level.dimension() == Level.END) {
+			return c.spawnInEnd;
+		}
+		return c.spawnInOtherDimensions;
+	}
+
+	/** A spot where the Man can stand: solid ground below, 3 blocks of headroom. Works under roofs (Nether) and in caves. */
+	private static int findStandY(ServerLevel level, int x, int z, int refY) {
+		int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+		if (Math.abs(top - refY) <= 48 && isStandable(level, x, top, z)) {
+			return top;
+		}
+		int highest = Math.min(level.getMaxY() - 4, refY + 16);
+		int lowest = Math.max(level.getMinY() + 1, refY - 32);
+		for (int y = highest; y >= lowest; y--) {
+			if (isStandable(level, x, y, z)) {
+				return y;
+			}
+		}
+		return Integer.MIN_VALUE;
+	}
+
+	private static boolean isStandable(ServerLevel level, int x, int y, int z) {
+		BlockPos feet = new BlockPos(x, y, z);
+		return level.getBlockState(feet.below()).isSolid()
+				&& level.getFluidState(feet.below()).isEmpty()
+				&& !level.getBlockState(feet).blocksMotion()
+				&& !level.getBlockState(feet.above()).blocksMotion()
+				&& !level.getBlockState(feet.above(2)).blocksMotion();
 	}
 
 	private static boolean isNight(ServerLevel level) {
@@ -184,8 +225,8 @@ public final class ManDirector {
 			if (!level.hasChunk(x >> 4, z >> 4)) {
 				continue;
 			}
-			int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-			if (!level.getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {
+			int y = findStandY(level, x, z, player.getBlockY());
+			if (y == Integer.MIN_VALUE) {
 				continue;
 			}
 			float yaw = (float) Math.toDegrees(Math.atan2(-(player.getX() - (x + 0.5)), player.getZ() - (z + 0.5)));
@@ -205,7 +246,10 @@ public final class ManDirector {
 		if (!level.hasChunk(x >> 4, z >> 4)) {
 			return null;
 		}
-		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+		int y = findStandY(level, x, z, player.getBlockY());
+		if (y == Integer.MIN_VALUE) {
+			return null;
+		}
 		AggressiveManEntity man = spawn(level, ManEntities.AGGRESSIVE, x + 0.5, y, z + 0.5, 0.0F);
 		if (man != null) {
 			man.setTarget(player);
